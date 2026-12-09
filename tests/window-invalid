@@ -1,0 +1,31 @@
+#!/bin/sh
+# gzip should report a crc error on invalid data from overlapping windows
+
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# limit so don't run it by default.
+
+. "${srcdir=.}/init.sh"; path_prepend_ ..
+
+fail=0
+
+{
+  printf '\037\213\b\0\0\0\0\0\0\3stvvvvvvvvvvvvvvv' &&
+  printf '\0' | dd ibs=32736 count=1 conv=sync | tr '\0' t &&
+  printf 'rrrrrrrrrrrrrrr\2\362\201\267\377\3\0lH<\230\6\200\0\0'
+} >in || framework_failure_
+returns_ 1 gzip -d <in >out 2>err || fail=1
+
+Exit $fail

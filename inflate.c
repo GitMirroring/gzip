@@ -116,6 +116,7 @@
 
 #include <config.h>
 
+#include <stddef.h>
 #include <stdlib.h>
 
 #include "tailor.h"
@@ -590,18 +591,46 @@ inflate_codes(struct huft *tl, struct huft *td, int bl, int bd)
         n -= (e = (e = WSIZE - ((d &= WSIZE-1) > w ? d : w)) > n ? n : e);
 #ifndef DEBUG
         {
-          /* Speedup for typical platforms, which can move 16 bytes with
-             a single load/store.  It is OK to move more bytes than
-             necessary so long as they are present in the source and fit
-             in the destination buffer, as excess bytes copied to the
-             destination are ignored.  */
-          enum { MOVE_BYTES = 16 };
+          if (e <= 32 && (w <= d ? w + e <= d : e <= w - d))
+            {
+              /* Help GCC optimize memcpy calls into load/store pairs
+                 even when fortification is on.  */
+              if (WSIZE - e < w)
+                unreachable ();
 
-          if (e <= MOVE_BYTES
-              && (w <= d
-                  ? w + MOVE_BYTES <= d && d <= WSIZE - MOVE_BYTES
-                  : d + MOVE_BYTES <= w && w <= WSIZE - MOVE_BYTES))
-            memcpy (slide + w, slide + d, MOVE_BYTES);
+              /* Speedup for typical platforms, which can move 16, 8, 4, or 2
+                 bytes each with a single possibly unaligned load/store.
+                 Tune for e == 3 and e == 4, the most common cases.
+                 Each memcpy call is compiled into a single load/store pair.
+                 Each pair of memcpy calls can overlap completely, or
+                 partially, or not at all; the overlapping load/store pairs
+                 are typically faster than extra conditional branches.  */
+              if (2 <= e && e <= 4)
+                {
+                  memcpy (slide + w, slide + d, 2);
+                  memcpy (slide + w + e - 2, slide + d + e - 2, 2);
+                }
+              else if (e <= 8)
+                {
+                  if (4 < e)
+                    {
+                      memcpy (slide + w, slide + d, 4);
+                      memcpy (slide + w + e - 4, slide + d + e - 4, 4);
+                    }
+                  else
+                    slide[w] = slide[d];
+                }
+              else if (e <= 16)
+                {
+                  memcpy (slide + w, slide + d, 8);
+                  memcpy (slide + w + e - 8, slide + d + e - 8, 8);
+                }
+              else
+                {
+                  memcpy (slide + w, slide + d, 16);
+                  memcpy (slide + w + e - 16, slide + d + e - 16, 16);
+                }
+            }
           else if (w - d == 1)
             memset (slide + w, slide[d], e);
           else if (w <= d || e <= w - d)

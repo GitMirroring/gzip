@@ -40,6 +40,7 @@ TESTS =					\
   unpack-valid				\
   upper-suffix				\
   unzip-valid				\
+  window-invalid			\
   write-error				\
   z-suffix				\
   zdiff					\
